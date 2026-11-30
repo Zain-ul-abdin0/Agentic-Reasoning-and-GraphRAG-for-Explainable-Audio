@@ -346,6 +346,88 @@ function renderRetrievalBenchmark(result) {
   (result.limitations || []).forEach(value => limitations.appendChild(make("li", "", value)));
 }
 
+function renderMultihopBenchmark(result) {
+  const status = document.getElementById("multihopBenchmarkStatus");
+  const limitations = document.getElementById("multihopLimitations");
+  clear(limitations);
+  if (!result) {
+    status.textContent = "No multi-hop results saved. Run the experiment to generate them.";
+    clear(document.getElementById("multihopMetrics"));
+    clear(document.getElementById("multihopQueries"));
+    return;
+  }
+
+  status.textContent = `${result.query_count} multi-hop questions | ${result.corpus_size} graph-derived chunks | k=${result.top_k} | ${result.annotation_status}`;
+  const labels = { graph: "Graph path retrieval", tfidf: "TF-IDF lexical retrieval", iterative_bm25: "Iterative BM25 retrieval" };
+  renderSimpleTable(document.getElementById("multihopMetrics"), Object.entries(result.methods).map(([method, values]) => ({
+    method: labels[method] || method,
+    precision_at_k: formatNumber(values.precision_at_k),
+    recall_at_k: formatNumber(values.recall_at_k),
+    ndcg_at_k: formatNumber(values.ndcg_at_k),
+    chain_complete_at_k: formatNumber(values.chain_complete_at_k),
+  })), [
+    { key: "method", label: "Retriever" },
+    { key: "precision_at_k", label: `Precision@${result.top_k}` },
+    { key: "recall_at_k", label: `Recall@${result.top_k}` },
+    { key: "ndcg_at_k", label: `nDCG@${result.top_k}` },
+    { key: "chain_complete_at_k", label: `Complete chain@${result.top_k}` },
+  ]);
+  renderSimpleTable(document.getElementById("multihopQueries"), result.rows.map(row => ({
+    query_id: row.query_id,
+    question: row.question,
+    method: row.method === "graph" ? "Graph" : "TF-IDF",
+    required_hops: row.required_hops,
+    chain_complete_at_k: row.chain_complete_at_k ? "Yes" : "No",
+    retrieved_ids: row.retrieved_ids.join("; "),
+  })), [
+    { key: "query_id", label: "Question" },
+    { key: "question", label: "Multi-hop question" },
+    { key: "method", label: "Retriever" },
+    { key: "required_hops", label: "Hops" },
+    { key: "chain_complete_at_k", label: "Complete chain" },
+    { key: "retrieved_ids", label: "Retrieved evidence" },
+  ]);
+  (result.limitations || []).forEach(value => limitations.appendChild(make("li", "", value)));
+}
+
+function renderRobustnessBenchmark(result) {
+  const status = document.getElementById("robustnessBenchmarkStatus");
+  const limitations = document.getElementById("robustnessLimitations");
+  clear(limitations);
+  if (!result) {
+    status.textContent = "No robustness results saved. Run the checks to generate them.";
+    clear(document.getElementById("robustnessMetrics"));
+    clear(document.getElementById("robustnessQueries"));
+    return;
+  }
+  const labels = { graph: "Graph", tfidf: "TF-IDF", iterative_bm25: "Iterative BM25" };
+  status.textContent = `${result.query_count} questions | includes paraphrases, ambiguity and no-path cases | ${result.annotation_status}`;
+  renderSimpleTable(document.getElementById("robustnessMetrics"), Object.entries(result.methods).map(([method, values]) => ({
+    method: labels[method] || method,
+    precision_at_k: formatNumber(values.precision_at_k),
+    recall_at_k: formatNumber(values.recall_at_k),
+    chain_complete_at_k: formatNumber(values.chain_complete_at_k),
+  })), [
+    { key: "method", label: "Retriever" },
+    { key: "precision_at_k", label: `Precision@${result.top_k}` },
+    { key: "recall_at_k", label: `Recall@${result.top_k}` },
+    { key: "chain_complete_at_k", label: `Correct chain / abstention@${result.top_k}` },
+  ]);
+  renderSimpleTable(document.getElementById("robustnessQueries"), result.rows.map(row => ({
+    query_id: row.query_id,
+    question: row.question,
+    method: labels[row.method] || row.method,
+    task_type: row.task_type,
+    complete: row.chain_complete_at_k ? "Yes" : "No",
+    retrieved_ids: row.retrieved_ids.join("; "),
+  })), [
+    { key: "query_id", label: "Question" }, { key: "question", label: "Question" },
+    { key: "method", label: "Retriever" }, { key: "task_type", label: "Test" },
+    { key: "complete", label: "Correct result" }, { key: "retrieved_ids", label: "Retrieved evidence" },
+  ]);
+  (result.limitations || []).forEach(value => limitations.appendChild(make("li", "", value)));
+}
+
 async function loadRetrievalBenchmark() {
   try {
     const response = await fetch("/api/retrieval-benchmark");
@@ -354,6 +436,28 @@ async function loadRetrievalBenchmark() {
     renderRetrievalBenchmark(payload.result);
   } catch (error) {
     document.getElementById("retrievalBenchmarkStatus").textContent = error.message;
+  }
+}
+
+async function loadMultihopBenchmark() {
+  try {
+    const response = await fetch("/api/multihop-retrieval-benchmark");
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Could not load multi-hop comparison");
+    renderMultihopBenchmark(payload.result);
+  } catch (error) {
+    document.getElementById("multihopBenchmarkStatus").textContent = error.message;
+  }
+}
+
+async function loadRobustnessBenchmark() {
+  try {
+    const response = await fetch("/api/retrieval-robustness");
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.detail || "Could not load robustness checks");
+    renderRobustnessBenchmark(payload.result);
+  } catch (error) {
+    document.getElementById("robustnessBenchmarkStatus").textContent = error.message;
   }
 }
 
@@ -375,6 +479,38 @@ async function runRetrievalBenchmark() {
   }
 }
 
+async function runMultihopBenchmark() {
+  const button = document.getElementById("runMultihopBenchmark");
+  button.disabled = true;
+  document.getElementById("multihopBenchmarkStatus").textContent = "Running the 24-question multi-hop experiment...";
+  try {
+    const response = await fetch("/api/multihop-retrieval-benchmark/run", { method: "POST" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not run the multi-hop experiment");
+    renderMultihopBenchmark(payload.result);
+  } catch (error) {
+    document.getElementById("multihopBenchmarkStatus").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function runRobustnessBenchmark() {
+  const button = document.getElementById("runRobustnessBenchmark");
+  button.disabled = true;
+  document.getElementById("robustnessBenchmarkStatus").textContent = "Running paraphrase, ambiguity and no-path checks...";
+  try {
+    const response = await fetch("/api/retrieval-robustness/run", { method: "POST" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not run robustness checks");
+    renderRobustnessBenchmark(payload.result);
+  } catch (error) {
+    document.getElementById("robustnessBenchmarkStatus").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadEvaluation() {
   try {
     const response = await fetch("/api/evaluation");
@@ -382,6 +518,8 @@ async function loadEvaluation() {
     if (!response.ok) throw new Error(payload.detail || "Could not load evaluation");
     renderEvaluation(payload);
     loadRetrievalBenchmark();
+    loadMultihopBenchmark();
+    loadRobustnessBenchmark();
   } catch (error) {
     document.getElementById("evaluationAnalysis").textContent = error.message;
   }
@@ -446,4 +584,6 @@ loadEvaluation();
 form.addEventListener("submit", submitAnalysis);
 document.getElementById("refreshEvaluation").addEventListener("click", loadEvaluation);
 document.getElementById("runEvaluation").addEventListener("click", runEvaluationFromUi);
+document.getElementById("runMultihopBenchmark").addEventListener("click", runMultihopBenchmark);
+document.getElementById("runRobustnessBenchmark").addEventListener("click", runRobustnessBenchmark);
 document.getElementById("runRetrievalBenchmark").addEventListener("click", runRetrievalBenchmark);

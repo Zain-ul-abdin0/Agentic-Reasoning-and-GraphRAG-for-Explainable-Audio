@@ -74,6 +74,60 @@ def _cosine(left, right):
     return numerator / (left_norm * right_norm)
 
 
+class Bm25Index:
+    """Small dependency-free BM25 index for a stronger lexical RAG baseline."""
+
+    def __init__(self, corpus, k1=1.5, b=0.75):
+        self.corpus = corpus
+        self.k1 = k1
+        self.b = b
+        self.documents = [tokenize(item["text"]) for item in corpus]
+        self.average_length = sum(map(len, self.documents)) / len(self.documents)
+        self.document_frequency = Counter()
+        for document in self.documents:
+            self.document_frequency.update(set(document))
+
+    def search(self, query, top_k, exclude_ids=()):
+        query_tokens = tokenize(query)
+        excluded = set(exclude_ids)
+        total = len(self.documents)
+        scored = []
+        for item, document in zip(self.corpus, self.documents):
+            if item["chunk_id"] in excluded:
+                continue
+            frequencies = Counter(document)
+            score = 0.0
+            for token in query_tokens:
+                df = self.document_frequency.get(token, 0)
+                if not df:
+                    continue
+                idf = math.log(1 + (total - df + 0.5) / (df + 0.5))
+                tf = frequencies[token]
+                denominator = tf + self.k1 * (1 - self.b + self.b * len(document) / self.average_length)
+                score += idf * (tf * (self.k1 + 1) / denominator)
+            if score > 0:
+                scored.append({**item, "score": score})
+        return sorted(scored, key=lambda item: (-item["score"], item["chunk_id"]))[:top_k]
+
+
+def iterative_bm25_retrieve(index, query, top_k):
+    """Retrieve one item at a time and expand the lexical query with it.
+
+    This is intentionally graph-free: it uses only the text of earlier retrieved
+    chunks, as in a simple iterative conventional RAG baseline.
+    """
+    selected = []
+    expanded_query = query
+    for _ in range(top_k):
+        next_items = index.search(expanded_query, 1, [item["chunk_id"] for item in selected])
+        if not next_items:
+            break
+        item = next_items[0]
+        selected.append(item)
+        expanded_query = f"{expanded_query} {item['text']}"
+    return selected
+
+
 def retrieve_chunks(query, corpus, top_k=3):
     corpus_tokens = [tokenize(item["text"]) for item in corpus]
     idf = _idf(corpus_tokens)
@@ -106,6 +160,28 @@ class TfidfIndex:
             (item for item in scored if item["score"] > 0),
             key=lambda item: (-item["score"], item["chunk_id"]),
         )[:top_k]
+
+
+def iterative_tfidf_search(index, query, top_k):
+    """A non-graph iterative lexical retrieval baseline.
+
+    Each selected edge chunk is appended to the next lexical query. This is a
+    lightweight pseudo-relevance-feedback baseline: it can use earlier text as
+    context but never reads graph adjacency or node-to-node paths.
+    """
+    selected = []
+    expanded_query = query
+    while len(selected) < top_k:
+        candidates = index.search(expanded_query, len(index.corpus))
+        next_chunk = next(
+            (chunk for chunk in candidates if chunk["chunk_id"] not in {item["chunk_id"] for item in selected}),
+            None,
+        )
+        if next_chunk is None:
+            break
+        selected.append(next_chunk)
+        expanded_query = f"{expanded_query} {next_chunk['text']}"
+    return selected
 
 
 def graph_path_precision(explanations, matched_node_ids):

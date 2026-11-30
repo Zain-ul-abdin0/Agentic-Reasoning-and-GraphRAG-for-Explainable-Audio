@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from src.evaluation.retrieval_benchmark import (
-    DEFAULT_BENCHMARK, METRICS, evaluate_retrieval, fingerprint, paired_interval,
+    DEFAULT_BENCHMARK, DEFAULT_MULTIHOP_BENCHMARK, METRICS, evaluate_retrieval, fingerprint, paired_interval,
     query_text, retrieval_metrics, serializable_corpus, validate_benchmark, write_results,
 )
 from src.evaluation.vector_baseline import TfidfIndex
@@ -33,9 +33,12 @@ class RetrievalMetricsTests(unittest.TestCase):
         self.assertTrue(all(result[key] == 0 for key in METRICS))
 
     def test_bad_metric_inputs(self):
-        for ids, k in [([], 3), (["a"], 0)]:
-            with self.assertRaises(ValueError):
-                retrieval_metrics([], ids, k)
+        with self.assertRaises(ValueError):
+            retrieval_metrics([], ["a"], 0)
+
+    def test_empty_relevance_is_a_correct_abstention_when_nothing_is_retrieved(self):
+        result = retrieval_metrics([], [], 3)
+        self.assertEqual(result["correct_abstention"], 1)
 
     def test_bootstrap_is_reproducible(self):
         self.assertEqual(paired_interval([0.1, -0.2, 0.3]), paired_interval([0.1, -0.2, 0.3]))
@@ -56,6 +59,24 @@ class BenchmarkTests(unittest.TestCase):
     def test_frozen_corpus_and_labels_are_valid(self):
         validate_benchmark(self.benchmark, self.graph, self.corpus)
         self.assertEqual(len(self.benchmark["questions"]), 15)
+
+    def test_multihop_benchmark_has_valid_two_to_four_edge_paths(self):
+        benchmark = json.loads(DEFAULT_MULTIHOP_BENCHMARK.read_text())
+        validate_benchmark(benchmark, self.graph, self.corpus)
+        self.assertEqual(len(benchmark["questions"]), 24)
+        self.assertTrue(all(question["task_type"] == "multi_hop"
+                            for question in benchmark["questions"]))
+        self.assertTrue(all(2 <= question["required_hops"] <= 4
+                            for question in benchmark["questions"]))
+
+    def test_multihop_results_report_chain_completion(self):
+        result = evaluate_retrieval(DEFAULT_MULTIHOP_BENCHMARK, 4, self.graph)
+        self.assertEqual(result["query_count"], 24)
+        for row in result["rows"]:
+            self.assertIn("chain_complete_at_k", row)
+            self.assertIn("target_nodes", row)
+            self.assertEqual(row["task_type"], "multi_hop")
+        self.assertEqual(result["methods"]["graph"]["chain_complete_at_k"], 1.0)
 
     def test_changed_corpus_fails(self):
         changed = copy.deepcopy(self.corpus)

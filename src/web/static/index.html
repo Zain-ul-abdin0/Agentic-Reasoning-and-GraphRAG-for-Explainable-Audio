@@ -182,11 +182,38 @@
           </div>
           <p class="section-note" id="retrievalBenchmarkStatus" role="status">No shared-criteria results loaded.</p>
           <div class="table-wrap"><table id="sharedRetrievalMetrics"></table></div>
-          <h3>Per-Question Results</h3>
-          <div class="table-wrap"><table id="sharedRetrievalQueries"></table></div>
+          <table id="sharedRetrievalQueries" hidden aria-hidden="true"></table>
           <details>
             <summary>Benchmark limitations</summary>
             <ul id="retrievalBenchmarkLimitations"></ul>
+          </details>
+          <div class="section-header retrieval-heading">
+            <div>
+              <h2>Multi-hop Retrieval</h2>
+              <p class="section-note">24 entity-grounded questions requiring two to four connected evidence links. This is a retrieval-only comparison.</p>
+            </div>
+            <button class="secondary-button" type="button" id="runMultihopBenchmark">Run Multi-hop Experiment</button>
+          </div>
+          <p class="section-note" id="multihopBenchmarkStatus" role="status">No multi-hop results loaded.</p>
+          <div class="table-wrap"><table id="multihopMetrics"></table></div>
+          <table id="multihopQueries" hidden aria-hidden="true"></table>
+          <details>
+            <summary>Multi-hop experiment limits</summary>
+            <ul id="multihopLimitations"></ul>
+          </details>
+          <div class="section-header retrieval-heading">
+            <div>
+              <h2>Robustness Checks</h2>
+              <p class="section-note">Paraphrased, ambiguous-route and no-path questions. A complete-chain score is intentionally not expected here.</p>
+            </div>
+            <button class="secondary-button" type="button" id="runRobustnessBenchmark">Run Robustness Checks</button>
+          </div>
+          <p class="section-note" id="robustnessBenchmarkStatus" role="status">No robustness results loaded.</p>
+          <div class="table-wrap"><table id="robustnessMetrics"></table></div>
+          <div class="table-wrap"><table id="robustnessQueries"></table></div>
+          <details>
+            <summary>Robustness-check limits</summary>
+            <ul id="robustnessLimitations"></ul>
           </details>
           <h3>Historical Diagnostics</h3>
           <p class="section-note">Different criteria; these historical scores are not directly comparable.</p>

@@ -12,7 +12,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.evaluation.evaluate_month_05 import evaluate as run_month_05_evaluation
-from src.evaluation.retrieval_benchmark import DEFAULT_OUTPUT, evaluate_retrieval, write_results
+from src.evaluation.retrieval_benchmark import (
+    DEFAULT_MULTIHOP_BENCHMARK,
+    DEFAULT_OUTPUT,
+    DEFAULT_ROBUSTNESS_BENCHMARK,
+    evaluate_retrieval,
+    write_results,
+)
 from src.pipeline.run_pipeline import analyze_audio, resolve_path
 from src.rag.llm_client import LocalLLMConfig
 
@@ -214,6 +220,43 @@ def run_retrieval_benchmark(top_k: int = Form(3, ge=1, le=100)):
     try:
         result = evaluate_retrieval(top_k=top_k)
         write_results(result)
+        return {"result": result}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/multihop-retrieval-benchmark")
+def read_multihop_retrieval_benchmark():
+    return {"result": _read_json_if_exists(DEFAULT_OUTPUT / "multihop" / "retrieval_summary.json")}
+
+
+@app.post("/api/multihop-retrieval-benchmark/run")
+def run_multihop_retrieval_benchmark():
+    try:
+        result = evaluate_retrieval(
+            benchmark_path=DEFAULT_MULTIHOP_BENCHMARK,
+            top_k=4,
+        )
+        write_results(result, DEFAULT_OUTPUT / "multihop")
+        return {"result": result}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/retrieval-robustness")
+def read_retrieval_robustness():
+    return {"result": _read_json_if_exists(DEFAULT_OUTPUT / "robustness" / "retrieval_summary.json")}
+
+
+@app.post("/api/retrieval-robustness/run")
+def run_retrieval_robustness():
+    try:
+        result = evaluate_retrieval(
+            benchmark_path=DEFAULT_ROBUSTNESS_BENCHMARK,
+            top_k=4,
+            methods=("graph", "tfidf", "iterative_bm25"),
+        )
+        write_results(result, DEFAULT_OUTPUT / "robustness")
         return {"result": result}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
