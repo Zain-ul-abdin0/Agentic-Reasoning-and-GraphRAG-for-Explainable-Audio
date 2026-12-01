@@ -4,7 +4,7 @@ This repository contains the implementation for my master's thesis, *Agentic Rea
 
 The project starts with an interview recording and produces a report showing the extracted measurements, the rules they matched and the graph paths used to interpret those matches. Reports can be written for a psychologist or a patient. Gemma, running locally through Ollama, can add a narrative, but it does not make the screening decision.
 
-This is a research prototype, not a diagnostic tool. Its reference is a PHQ-8 questionnaire label, not an independent clinical diagnosis. Despite the broader depression/anxiety wording in the original proposal, the implemented calibration and evaluation concern **depression screening**.
+This is a research prototype, not a diagnostic tool. Its reference is a PHQ-8 questionnaire label, not an independent clinical diagnosis. Despite the broader depression wording in the original proposal, the implemented calibration and evaluation concern **depression screening**.
 
 ## How it works
 
